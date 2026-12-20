@@ -1,0 +1,23 @@
+{
+  "name": "dmx-controller",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Browser lighting console with a Web Serial output and an offline patch planner.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "css": "tailwindcss -c tailwind.config.cjs -i tools/tailwind.css -o css/utilities.css --minify",
+    "build": "npm run css && node tools/build.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:integration": "playwright test",
+    "mcp": "node tools/mcp.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "tailwindcss": "3.4.19"
+  }
+}

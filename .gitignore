@@ -23,3 +23,7 @@ Thumbs.db
 # Build outputs
 dist/
 build/
+test-results/
+playwright-report/
+*.zip
+SHA256SUMS

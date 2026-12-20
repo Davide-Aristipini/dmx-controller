@@ -49,8 +49,12 @@ class UIManager {
         }
 
         this.currentTab = tabName;
+        document.body.classList.toggle('planner-active', tabName === 'patch');
 
         switch(tabName) {
+            case 'patch':
+                renderPatchPlanner(container, this.app);
+                break;
             case 'control':
                 container.innerHTML = this.getControlTabHTML();
                 this.renderControlPanel();
@@ -413,6 +417,7 @@ class UIManager {
                     <div class="text-6xl mb-4">🎛️</div>
                     <p class="text-xl">Seleziona una fixture per vedere i controlli</p>
                     <p class="text-sm mt-2">Aggiungi e seleziona una fixture dalla sidebar sinistra</p>
+                    <button class="patch-link" onclick="dmxApp.uiManager.showTab('patch')">Prova una patch offline →</button>
                 </div>
                 
                 <!-- Control panel for selected fixture -->

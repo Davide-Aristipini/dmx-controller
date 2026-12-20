@@ -769,7 +769,8 @@ class ChaseManager {
     }
 
     updateStepIndicator() {
-        document.getElementById('current-step-tab').textContent = this.currentStep + 1;
+        const indicator = document.getElementById('current-step-tab');
+        if (indicator) indicator.textContent = this.currentStep + 1;
         
         // Update progress bar
         const progress = document.getElementById('chase-progress');
@@ -1103,7 +1104,8 @@ class ChaseManager {
     setBPM(value) {
         const oldBPM = this.bpm;
         this.bpm = Math.max(30, Math.min(300, value));
-        document.getElementById('chase-bpm-tab').value = this.bpm;
+        const bpmInput = document.getElementById('chase-bpm-tab');
+        if (bpmInput) bpmInput.value = this.bpm;
         
         if (this.activeChase) {
             this.activeChase.bpm = this.bpm;

@@ -17,13 +17,16 @@ class FixtureManager {
     }
 
     addFixture(type, name, startChannel, channels) {
+        const width = channels ?? this.getChannelCount(type);
+        const start = startChannel ?? DMXProject.nextAddress(this.app.fixtures, width);
+        DMXProject.slots([...this.app.fixtures, { type, startChannel: start, channels: width }]);
         const fixture = {
-            id: Date.now(),
-            name: name || this.getDefaultFixtureName(type),
+            id: Math.max(Date.now(), ...this.app.fixtures.map(f => f.id + 1)),
+            name: DMXProject.name(name || this.getDefaultFixtureName(type)),
             type: type,
-            startChannel: startChannel || this.getNextAvailableChannel(),
-            channels: channels || this.getChannelCount(type),
-            values: new Array(this.getChannelCount(type)).fill(0),
+            startChannel: start,
+            channels: width,
+            values: new Array(width).fill(0),
             x: 200,
             y: 200,
             color: 'rgb(0,0,0)'
@@ -39,6 +42,8 @@ class FixtureManager {
     deleteFixture(id) {
         const fixture = this.app.fixtures.find(f => f.id === id);
         if (fixture) {
+            for (let i = 0; i < fixture.channels; i++) this.app.dmxController.setChannel(fixture.startChannel + i, 0);
+            for (const scene of this.app.scenes) scene.fixtures = scene.fixtures.filter(f => f.id !== id);
             DMXMonitor.add(`[FIXTURE] Rimossa: ${fixture.name}`, 'system');
         }
         
@@ -223,6 +228,13 @@ class FixtureManager {
     }
 
     showAddFixtureModal(type) {
+        let start;
+        try {
+            start = DMXProject.nextAddress(this.app.fixtures, this.getChannelCount(type));
+        } catch (error) {
+            return CustomAlert.error(error.message);
+        }
+        if (!start) return CustomAlert.error('Nessun intervallo di canali libero per questa fixture.');
         const modalHtml = `
             <div id="add-fixture-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
                 <div class="bg-gray-800 rounded-lg p-6 w-96 border border-gray-600">
@@ -242,7 +254,7 @@ class FixtureManager {
                             <input type="number" id="fixture-start-channel" 
                                    class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white" 
                                    min="1" max="512" 
-                                   value="${this.getNextAvailableChannel()}">
+                                   value="${start}">
                         </div>
                         <div class="text-sm text-gray-400">
                             ${this.getFixtureDescription(type)}
@@ -273,7 +285,7 @@ class FixtureManager {
 
     confirmAddFixture(type) {
         const name = document.getElementById('fixture-name-input').value.trim();
-        const startChannel = parseInt(document.getElementById('fixture-start-channel').value);
+        const startChannel = document.getElementById('fixture-start-channel').valueAsNumber;
         const channels = this.getChannelCount(type);
         
         if (!name) {
@@ -281,18 +293,12 @@ class FixtureManager {
             return;
         }
         
-        if (startChannel < 1 || startChannel > 512) {
-            CustomAlert.error('Canale iniziale deve essere tra 1 e 512');
-            return;
+        try {
+            this.addFixture(type, name, startChannel, channels);
+            this.closeAddFixtureModal();
+        } catch (error) {
+            CustomAlert.error(error.message);
         }
-        
-        if (startChannel + channels > 513) {
-            alert('La fixture supererebbe il canale 512');
-            return;
-        }
-        
-        this.addFixture(type, name, startChannel, channels);
-        this.closeAddFixtureModal();
     }
 
     getChannelNames(type) {
@@ -326,18 +332,8 @@ class FixtureManager {
         return `Fixture ${count}`;
     }
 
-    getNextAvailableChannel() {
-        if (this.app.fixtures.length === 0) return 1;
-        const lastFixture = this.app.fixtures[this.app.fixtures.length - 1];
-        return lastFixture.startChannel + lastFixture.channels;
-    }
-
     getChannelCount(type) {
-        if (type === 'moving-head') return 21;
-        if (type === 'par') return 8;
-        if (type === 'par-led') return 7;
-        if (type === 'par-rgb') return 7;  // Nuovo tipo
-        return 8;
+        return DMXProject.widths[type];
     }
 
     getFixtureIcon(type) {

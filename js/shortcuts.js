@@ -27,7 +27,10 @@ class ShortcutManager {
         if (this.isRecordingKey) return;
         
         // Ignore if typing in input
-        if (e.target.tagName === 'INPUT') return;
+        if (e.target.matches('input, textarea, select, [contenteditable=true]')) return;
+        if (this.app.uiManager.currentTab === 'patch' && !['F1', 'Escape'].includes(e.key)) return;
+        if (e.key === ' ' && e.target.closest('button')) return;
+        if (this.app.uiManager.currentTab === 'chase' && !e.ctrlKey && [' ', 's'].includes(e.key.toLowerCase())) return;
         
         // Check custom scene bindings first
         const key = e.key.toLowerCase();
@@ -53,7 +56,12 @@ class ShortcutManager {
         switch (e.key) {
             case ' ':
                 e.preventDefault();
-                this.app.tapTempo();
+                if (!e.repeat) {
+                    const now = performance.now();
+                    const interval = now - this.lastTap;
+                    if (interval >= 200 && interval <= 2000) this.app.chaseManager.setBPM(Math.round(60000 / interval));
+                    this.lastTap = now;
+                }
                 break;
             case 'b':
             case 'B':
@@ -72,7 +80,8 @@ class ShortcutManager {
                     this.app.sceneManager.saveCurrentScene();
                 } else {
                     e.preventDefault();
-                    this.app.syncToBeat();
+                    const source = this.app.audioPlayer.isPlaying ? 'music' : this.app.audioReactive.isActive ? 'mic' : 'manual';
+                    this.app.chaseManager.setSyncMode(source);
                 }
                 break;
             case 'Escape':
@@ -135,7 +144,8 @@ class ShortcutManager {
                              'Control', 'Shift', 'Alt', 'Meta', 
                              '1', '2', '3', '4', '5', '6', '7', '8', '9'];
         
-        if (reservedKeys.includes(e.key) || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
+        if (e.key === 'Escape') return this.cancelKeyRecording();
+        if (!/^[a-z]$/i.test(e.key) || reservedKeys.includes(e.key) || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
             DMXMonitor.add(`[SHORTCUT] Tasto ${e.key} riservato`, 'warning');
             
             // Retry

@@ -15,7 +15,9 @@ class StageCanvas {
         if (this.canvas) {
             this.ctx = this.canvas.getContext('2d');
             this.resizeCanvas();
-            window.addEventListener('resize', () => this.resizeCanvas());
+            this.resizeObserver?.disconnect();
+            this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
+            this.resizeObserver.observe(this.canvas.parentElement);
             this.setupEventListeners();
             this.startRenderLoop();
         }
@@ -40,10 +42,14 @@ class StageCanvas {
 
     startRenderLoop() {
         if (!this.canvas || !this.ctx) return;
-        
+        cancelAnimationFrame(this.frame);
         const render = () => {
+            if (!this.canvas.isConnected) {
+                this.resizeObserver.disconnect();
+                return;
+            }
             this.drawStage();
-            requestAnimationFrame(render);
+            this.frame = requestAnimationFrame(render);
         };
         render();
     }
@@ -72,6 +78,8 @@ class StageCanvas {
         }
         
         // Draw fixtures
+        const placeholder = document.getElementById('canvas-placeholder');
+        if (placeholder) placeholder.style.display = this.stageFixtures.length ? 'none' : '';
         this.stageFixtures.forEach(sf => {
             const fixture = sf.fixture;
             const dimmerIndex = fixture.type === 'moving-head' ? 6 : 0;
@@ -89,10 +97,10 @@ class StageCanvas {
                 r = Math.floor((redFront + redBack) / 2);
                 g = Math.floor((greenFront + greenBack) / 2);
                 b = Math.floor((blueFront + blueBack) / 2);
-            } else if (fixture.type === 'par-led') {
-                r = fixture.values[1] || 0;
-                g = fixture.values[2] || 0;
-                b = fixture.values[3] || 0;
+            } else if (fixture.type === 'par-rgb') {
+                r = fixture.values[4] || 0;
+                g = fixture.values[5] || 0;
+                b = fixture.values[6] || 0;
             } else {
                 r = fixture.values[1] || 0;
                 g = fixture.values[2] || 0;

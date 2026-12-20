@@ -12,6 +12,8 @@ class SceneManager {
     saveCurrentScene() {
     CustomAlert.prompt('Nome della scena:', 'Es: Party Scene', (name) => {
             if (!name) return;
+            try { name = DMXProject.name(name); }
+            catch (error) { return CustomAlert.error(error.message); }
             const scene = {
                 id: Date.now(),
                 name,
@@ -202,45 +204,46 @@ class SceneManager {
             exportDate: new Date().toISOString()
         };
 
-        const dataStr = JSON.stringify(project, null, 2);
-        const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-        
-        const link = document.createElement('a');
-        link.setAttribute('href', dataUri);
-        link.setAttribute('download', `dmx-project-${Date.now()}.json`);
-        link.click();
+        downloadProject(project, `dmx-project-${Date.now()}.json`);
         
         DMXMonitor.add('[PROGETTO] Esportato', 'success');
     }
 
-    loadProject(event) {
+    async loadProject(event) {
         const file = event.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const project = JSON.parse(e.target.result);
-                
-                this.app.fixtures = project.fixtures || [];
-                this.app.scenes = project.scenes || [];
-                this.app.stageCanvas.stageFixtures = project.stageFixtures || [];
-                this.app.shortcutManager.keyBindings = project.sceneKeyBindings || {};
-                this.app.selectedFixtureId = null;
-
-                this.app.fixtureManager.updateFixtureList();
-                this.app.uiManager.renderControlPanel();
-                this.renderScenes();
-                this.app.shortcutManager.renderShortcuts();
-                this.app.saveToStorage();
-                
-                DMXMonitor.add(`[PROGETTO] Importato: ${file.name}`, 'success');
-            } catch (error) {
-                DMXMonitor.add(`[ERRORE] Import fallito: ${error.message}`, 'error');
-            }
-        };
-        reader.readAsText(file);
         event.target.value = '';
+        if (!file) return;
+        if (file.size > 8 * 1024 * 1024) return CustomAlert.error('Il progetto supera 8 MiB.');
+        try {
+            const project = DMXProject.validate(JSON.parse(await file.text()));
+            this.confirmProject(project);
+        } catch (error) {
+            DMXMonitor.add(`[ERRORE] Import fallito: ${error.message}`, 'error');
+            CustomAlert.error('File non valido. Controlla canali, fixture e scene nel monitor DMX.');
+        }
+    }
+
+    confirmProject(project) {
+        const app = this.app;
+        const busy = () => app.dmxController.isConnected || app.chaseManager.isPlaying ||
+            app.aiGenerator.isRunning || app.audioReactive.isActive || app.audioPlayer.isPlaying;
+        const warning = 'Disconnetti la porta e ferma gli effetti prima di importare.';
+        if (busy()) return CustomAlert.error(warning);
+        CustomAlert.confirm(`Sostituire il progetto con ${project.fixtures.length} fixture e ${project.scenes.length} scene? Esporta prima il lavoro da conservare.`, () => {
+            if (busy()) return CustomAlert.error(warning);
+            app.fixtures = project.fixtures;
+            app.scenes = project.scenes;
+            app.stageCanvas.stageFixtures = project.stageFixtures;
+            app.shortcutManager.keyBindings = project.sceneKeyBindings;
+            app.selectedFixtureId = null;
+            app.dmxController.dmxChannels.fill(0);
+            for (const fixture of app.fixtures) app.fixtureManager.updateFixtureColor(fixture);
+            app.fixtureManager.updateFixtureList();
+            app.shortcutManager.renderShortcuts();
+            app.uiManager.showTab('scenes');
+            app.saveToStorage();
+            DMXMonitor.add('[PROGETTO] Importato. Uscita a zero.', 'success');
+        });
     }
 
     editScene(sceneId) {
@@ -826,15 +829,15 @@ class SceneManager {
         // Aggiorna il nome
         const newName = document.getElementById('edit-scene-name')?.value.trim();
         if (newName) {
-            this.editingScene.name = newName;
+            try { this.editingScene.name = DMXProject.name(newName); }
+            catch (error) { return CustomAlert.error(error.message); }
         }
         
         // Salva tutto
         this.app.saveToStorage();
         this.renderScenes();
-        this.closeSceneEditor();
-        
         DMXMonitor.add(`[SCENE] Salvata: ${this.editingScene.name}`, 'success');
+        this.closeSceneEditor();
     }
 
     cancelSceneEdit() {

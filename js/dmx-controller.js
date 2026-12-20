@@ -8,6 +8,7 @@ class DMXController {
         this.dmxLoopRunning = false;
         this.dmxLoopInterval = null;
         this.dmxFrameCounter = 0;
+        this.inFlight = null;
         this.dmxRefreshRate = 30; // milliseconds (33Hz)
     }
 
@@ -51,6 +52,7 @@ class DMXController {
 
     async disconnect() {
         this.stopContinuousDmxLoop();
+        await this.inFlight;
         
         // Send blackout before disconnecting
         if (this.isConnected && this.writer) {
@@ -63,6 +65,7 @@ class DMXController {
         
         if (this.writer) {
             await this.writer.close();
+            this.writer.releaseLock();
             this.writer = null;
         }
         if (this.port) {
@@ -89,7 +92,14 @@ class DMXController {
                 return;
             }
             
-            await this.sendDmxFrame();
+            // A slow adapter must finish its BREAK, MAB and data before the next frame.
+            if (this.inFlight) return;
+            this.inFlight = this.sendDmxFrame();
+            try {
+                await this.inFlight;
+            } finally {
+                this.inFlight = null;
+            }
             this.dmxFrameCounter++;
             
             // Log every 100 frames

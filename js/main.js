@@ -107,7 +107,11 @@ class DMXApp {
 
     emergencyStop() {
         DMXMonitor.add('[EMERGENCY] STOP ATTIVATO', 'error');
+        if (this.chaseManager.isPlaying) this.chaseManager.stop();
+        if (this.audioReactive.isActive) this.audioReactive.stop();
+        if (this.audioPlayer.isPlaying) this.audioPlayer.stop();
         this.aiGenerator.stopAll();
+        this.dmxController.dmxChannels.fill(0);
         
         this.fixtures.forEach(fixture => {
             for (let i = 0; i < fixture.channels; i++) {
@@ -200,7 +204,9 @@ class DMXApp {
                 const parsed = JSON.parse(data);
                 this.fixtures = parsed.fixtures || [];
                 this.scenes = parsed.scenes || [];
-                this.stageCanvas.stageFixtures = parsed.stageFixtures || [];
+                this.stageCanvas.stageFixtures = (parsed.stageFixtures || []).map(position => ({
+                    ...position, fixture: this.fixtures.find(f => f.id === position.fixture.id)
+                })).filter(position => position.fixture);
                 this.shortcutManager.keyBindings = parsed.sceneKeyBindings || {};
                 
                 this.fixtureManager.updateFixtureList();
